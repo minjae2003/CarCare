@@ -46,16 +46,27 @@ public static class ItemStatusCalculator
         // ---------- 상태로 판단하는 소모품 (브레이크 패드, 타이어 등) ----------
         if (c.ManageType == "상태")
         {
-            var needsInspection = lastInspection is null
-                || lastInspection.Date.AddMonths(InspectionIntervalMonths) <= today;
+            // 점검 뒤에(또는 점검 기록 없이) 교체했으면 새 부품이므로 "정상"으로 본다.
+            // 같은 날 점검하고 교체한 경우도 교체가 나중이라고 본다 (점검 결과 "교체 필요" → 교체).
+            var replacedDate = item.LastReplacedDate;
+            var inspectionDate = lastInspection?.Date;
+            var replacedLast = replacedDate is not null
+                && (inspectionDate is null || replacedDate.Value >= inspectionDate.Value);
 
-            var status = lastInspection?.Result switch
-            {
-                "양호" => Normal,
-                "주의" => Warning,
-                "교체 필요" => Replace,
-                _ => InspectNeeded
-            };
+            // 다음 점검 시기는 마지막 점검일과 마지막 교체일 중 늦은 날부터 3개월
+            var lastCheck = replacedLast ? replacedDate : inspectionDate;
+            var needsInspection = lastCheck is null
+                || lastCheck.Value.AddMonths(InspectionIntervalMonths) <= today;
+
+            var status = replacedLast
+                ? Normal
+                : lastInspection?.Result switch
+                {
+                    "양호" => Normal,
+                    "주의" => Warning,
+                    "교체 필요" => Replace,
+                    _ => InspectNeeded
+                };
 
             return new ItemStatus(cycleKm, cycleMonths, null, null, status,
                 Overdue: status == Replace, NeedsInspection: needsInspection);

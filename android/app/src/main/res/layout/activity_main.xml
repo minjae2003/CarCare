@@ -13,6 +13,21 @@
         android:layout_height="?attr/actionBarSize"
         app:title="카케어" />
 
+    <!-- 오프라인·동기화 대기 안내 (누르면 보낼 기록 목록) -->
+    <TextView
+        android:id="@+id/syncText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="#FFF3E0"
+        android:foreground="?attr/selectableItemBackground"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:textColor="#5D4037"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <!-- 차량 정보 -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/headerCard"
@@ -56,6 +71,18 @@
                 android:layout_marginTop="4dp"
                 android:textSize="14sp"
                 android:textStyle="bold" />
+
+            <!-- "관리 안 함"으로 숨긴 소모품 (누르면 다시 관리할 수 있다) -->
+            <TextView
+                android:id="@+id/hiddenText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="?attr/selectableItemBackground"
+                android:paddingVertical="4dp"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="13sp"
+                android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mileageButton"

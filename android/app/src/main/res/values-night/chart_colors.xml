@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 통계 그래프 색 (어두운 화면) -->
+<resources>
+    <color name="chart_bar">#338CED</color>
+    <color name="chart_bar_selected">#84B9F3</color>
+    <color name="chart_track">#333333</color>
+</resources>

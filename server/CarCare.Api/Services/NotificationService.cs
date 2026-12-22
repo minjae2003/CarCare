@@ -94,7 +94,8 @@ public class NotificationService
             var targets = new List<NotificationTarget>();
             foreach (var vehicle in vehicles)
             {
-                foreach (var item in vehicle.Vehicleitems.Where(i => i.Consumable.IsActive == true))
+                // 기준표에서 빠진 소모품과 사용자가 "관리 안 함"으로 숨긴 소모품은 알리지 않는다
+                foreach (var item in vehicle.Vehicleitems.Where(i => i.Consumable.IsActive == true && i.IsActive))
                 {
                     if (recentlyNotified.Contains(item.VehicleItemId)) continue;
 

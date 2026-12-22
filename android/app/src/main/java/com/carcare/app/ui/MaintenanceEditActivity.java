@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.carcare.app.R;
+import com.carcare.app.data.OfflineRepo;
 import com.carcare.app.net.ApiClient;
 import com.carcare.app.net.ApiError;
 import com.carcare.app.net.ApiModels.ItemStatusResponse;
@@ -126,8 +127,15 @@ public class MaintenanceEditActivity extends AppCompatActivity {
 
     private void loadConsumables() {
         if (!NetworkUtil.isOnline(this)) {
-            // 오프라인 입력은 7-4 단계에서 추가한다
-            UiUtil.showNetworkDialog(this, null);
+            if (logId > 0) {
+                // 정비 기록 수정·삭제는 인터넷이 필요하다 (서버의 기록을 바꾸므로)
+                Toast.makeText(this, "정비 기록 수정·삭제는 인터넷 연결이 필요해요.", Toast.LENGTH_LONG).show();
+                UiUtil.showNetworkDialog(this, null);
+                saveButton.setEnabled(false);
+                deleteButton.setEnabled(false);
+            } else {
+                loadLocalConsumables();   // 새 기록은 오프라인으로 입력할 수 있다
+            }
             return;
         }
         setLoading(true);
@@ -154,8 +162,30 @@ public class MaintenanceEditActivity extends AppCompatActivity {
             @Override
             public void onFailure(@NonNull Call<VehicleStatusResponse> call, @NonNull Throwable t) {
                 setLoading(false);
-                Toast.makeText(MaintenanceEditActivity.this, ApiError.connectionFailed(), Toast.LENGTH_LONG).show();
+                if (logId > 0) {
+                    Toast.makeText(MaintenanceEditActivity.this, ApiError.connectionFailed(), Toast.LENGTH_LONG).show();
+                } else {
+                    loadLocalConsumables();   // 서버가 꺼져 있으면 보관한 소모품 목록으로
+                }
             }
+        });
+    }
+
+    /** 휴대폰에 보관한 소모품 목록으로 체크박스를 만든다 (오프라인 입력용) */
+    private void loadLocalConsumables() {
+        setLoading(true);
+        OfflineRepo.async(() -> OfflineRepo.localStatus(this, vehicleId), s -> {
+            setLoading(false);
+            if (s == null) {
+                Toast.makeText(this, "저장된 소모품 정보가 없어요. 인터넷에 연결한 뒤 다시 열어 주세요.", Toast.LENGTH_LONG).show();
+                saveButton.setEnabled(false);
+                return;
+            }
+            currentMileage = s.currentMileage;
+            mileageInput.setText(String.valueOf(currentMileage));
+            buildCheckBoxes(s.items);
+            CheckBox pre = checkBoxes.get(preselectId);
+            if (pre != null) pre.setChecked(true);
         });
     }
 
@@ -239,11 +269,6 @@ public class MaintenanceEditActivity extends AppCompatActivity {
             return;
         }
 
-        if (!NetworkUtil.isOnline(this)) {
-            UiUtil.showNetworkDialog(this, null);
-            return;
-        }
-
         MaintenanceRequest request = new MaintenanceRequest();
         request.date = date;
         request.mileage = mileage;
@@ -256,12 +281,43 @@ public class MaintenanceEditActivity extends AppCompatActivity {
         if (mileage > currentMileage) {
             new MaterialAlertDialogBuilder(this)
                     .setMessage("현재 주행거리도 " + Format.km(mileage) + "로 바뀌어요. 저장할까요?")
-                    .setPositiveButton("저장", (d, w) -> send(request))
+                    .setPositiveButton("저장", (d, w) -> sendOrAsk(request))
                     .setNegativeButton("취소", null)
                     .show();
         } else {
-            send(request);
+            sendOrAsk(request);
         }
+    }
+
+    /** 인터넷이 없으면 네트워크 연결 요청 창 (새 기록만 [오프라인으로 저장] 가능) */
+    private void sendOrAsk(MaintenanceRequest request) {
+        if (NetworkUtil.isOnline(this)) {
+            send(request);
+        } else if (logId > 0) {
+            UiUtil.showNetworkDialog(this, null);
+        } else {
+            UiUtil.showNetworkDialog(this, () -> saveOffline(request));
+        }
+    }
+
+    private void saveOffline(MaintenanceRequest request) {
+        // 목록에 보여줄 소모품 이름들
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<Integer, CheckBox> e : checkBoxes.entrySet()) {
+            if (e.getValue().isChecked()) names.add(e.getValue().getText().toString());
+        }
+        final String joined = TextUtils.join(", ", names);
+
+        setLoading(true);
+        OfflineRepo.async(() -> {
+            OfflineRepo.queueMaintenance(this, vehicleId, request, joined);
+            return null;
+        }, x -> {
+            setLoading(false);
+            Toast.makeText(this, OfflineRepo.SAVED_OFFLINE, Toast.LENGTH_LONG).show();
+            setResult(RESULT_OK);
+            finish();
+        });
     }
 
     private void send(MaintenanceRequest request) {
@@ -286,7 +342,11 @@ public class MaintenanceEditActivity extends AppCompatActivity {
             @Override
             public void onFailure(@NonNull Call<MaintenanceResponse> c, @NonNull Throwable t) {
                 setLoading(false);
-                Toast.makeText(MaintenanceEditActivity.this, ApiError.connectionFailed(), Toast.LENGTH_LONG).show();
+                if (logId > 0) {
+                    Toast.makeText(MaintenanceEditActivity.this, ApiError.connectionFailed(), Toast.LENGTH_LONG).show();
+                } else {
+                    UiUtil.showServerDownDialog(MaintenanceEditActivity.this, () -> saveOffline(request));
+                }
             }
         });
     }

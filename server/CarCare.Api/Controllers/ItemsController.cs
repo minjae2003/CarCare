@@ -33,7 +33,7 @@ public class ItemsController : ApiControllerBase
         var today = Today;
 
         var items = vehicle.Vehicleitems
-            .Where(i => i.Consumable.IsActive == true)
+            .Where(i => i.Consumable.IsActive == true && i.IsActive)
             .Select(i =>
             {
                 lastInspections.TryGetValue(i.VehicleItemId, out var insp);
@@ -50,11 +50,38 @@ public class ItemsController : ApiControllerBase
             .ThenBy(r => r.ConsumableId)
             .ToList();
 
+        // "관리 안 함"으로 숨긴 소모품
+        var hidden = vehicle.Vehicleitems
+            .Where(i => i.Consumable.IsActive == true && !i.IsActive)
+            .OrderBy(i => i.ConsumableId)
+            .Select(i => new HiddenItemResponse(i.VehicleItemId, i.ConsumableId, i.Consumable.Name))
+            .ToList();
+
         return new VehicleStatusResponse(
             vehicle.VehicleId, vehicle.Nickname, vehicle.CurrentMileage, vehicle.MonthlyAvgKm,
             items.Count(r => r.Status == ItemStatusCalculator.Replace),
             items.Count(r => r.Status == ItemStatusCalculator.Warning),
-            items);
+            items, hidden);
+    }
+
+    // =====================================================================
+    // 관리 안 함 / 다시 관리
+    // =====================================================================
+
+    /// <summary>
+    /// 이 차량에 해당하지 않는 소모품을 숨긴다 (isActive=false) 또는 다시 관리한다 (true).
+    /// 숨겨도 교체·점검 기록은 지우지 않으므로 다시 관리하면 그대로 이어진다.
+    /// </summary>
+    [HttpPut("items/{itemId:int}/active")]
+    public async Task<IActionResult> SetActive(int vehicleId, int itemId, ItemActiveRequest request)
+    {
+        var item = await FindMyItemAsync(vehicleId, itemId);
+        if (item is null) return NotFound(Error("소모품을 찾을 수 없습니다."));
+
+        item.IsActive = request.IsActive;
+        item.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return NoContent();
     }
 
     // =====================================================================

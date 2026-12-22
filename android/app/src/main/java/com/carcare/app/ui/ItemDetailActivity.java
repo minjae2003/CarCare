@@ -20,11 +20,14 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.carcare.app.R;
+import com.carcare.app.data.LocalStatus;
+import com.carcare.app.data.OfflineRepo;
 import com.carcare.app.net.ApiClient;
 import com.carcare.app.net.ApiError;
 import com.carcare.app.net.ApiModels.CycleRequest;
 import com.carcare.app.net.ApiModels.InspectionRequest;
 import com.carcare.app.net.ApiModels.InspectionResponse;
+import com.carcare.app.net.ApiModels.ItemActiveRequest;
 import com.carcare.app.net.ApiModels.ItemStatusResponse;
 import com.carcare.app.net.ApiModels.MaintenanceResponse;
 import com.carcare.app.net.ApiModels.VehicleStatusResponse;
@@ -119,6 +122,7 @@ public class ItemDetailActivity extends AppCompatActivity {
                 MaintenanceEditActivity.forNew(this, vehicleId, currentMileage, item.consumableId)));
         cycleButton.setOnClickListener(v -> showCycleDialog());
         inspectButton.setOnClickListener(v -> showInspectionDialog());
+        findViewById(R.id.hideButton).setOnClickListener(v -> confirmHide());
 
         bind();
         loadHistory();
@@ -187,32 +191,47 @@ public class ItemDetailActivity extends AppCompatActivity {
         inspectButton.setVisibility(byInspection ? View.VISIBLE : View.GONE);
     }
 
-    /** 서버에서 이 소모품의 최신 상태를 다시 받아온다 */
+    /** 이 소모품의 최신 상태를 다시 받아온다 (오프라인이면 보관한 상태 + 안 보낸 기록) */
     private void refreshItem() {
-        if (!NetworkUtil.isOnline(this)) return;
+        if (!NetworkUtil.isOnline(this)) {
+            refreshItemLocal();
+            return;
+        }
         api.getStatus(vehicleId).enqueue(new Callback<VehicleStatusResponse>() {
             @Override
             public void onResponse(@NonNull Call<VehicleStatusResponse> call, @NonNull Response<VehicleStatusResponse> response) {
-                if (!response.isSuccessful() || response.body() == null || response.body().items == null) return;
-                currentMileage = response.body().currentMileage;
-                for (ItemStatusResponse i : response.body().items) {
-                    if (i.vehicleItemId == item.vehicleItemId) {
-                        item = i;
-                        bind();
-                        break;
-                    }
-                }
+                if (!response.isSuccessful() || response.body() == null) return;
+                final VehicleStatusResponse fromServer = response.body();
+                OfflineRepo.async(() -> OfflineRepo.saveAndMerge(ItemDetailActivity.this, fromServer),
+                        merged -> applyStatus(merged != null ? merged : fromServer));
             }
 
             @Override
-            public void onFailure(@NonNull Call<VehicleStatusResponse> call, @NonNull Throwable t) { }
+            public void onFailure(@NonNull Call<VehicleStatusResponse> call, @NonNull Throwable t) {
+                refreshItemLocal();
+            }
         });
+    }
+
+    private void refreshItemLocal() {
+        OfflineRepo.async(() -> OfflineRepo.localStatus(this, vehicleId), this::applyStatus);
+    }
+
+    private void applyStatus(VehicleStatusResponse s) {
+        if (s == null) return;
+        currentMileage = s.currentMileage;
+        ItemStatusResponse found = LocalStatus.find(s.items, item.vehicleItemId);
+        if (found != null) {
+            item = found;
+            bind();
+        }
     }
 
     private void loadHistory() {
         if (!NetworkUtil.isOnline(this)) {
             historyEmpty.setText("인터넷에 연결되면 이력이 표시돼요.");
             historyEmpty.setVisibility(View.VISIBLE);
+            inspectionText.setText("인터넷에 연결되면 점검 이력이 표시돼요.");
             return;
         }
 
@@ -305,8 +324,8 @@ public class ItemDetailActivity extends AppCompatActivity {
 
     private void sendCycle(CycleRequest request) {
         if (!NetworkUtil.isOnline(this)) {
-            // 오프라인 저장은 7-4 단계에서 추가한다
-            UiUtil.showNetworkDialog(this, null);
+            // 네트워크 연결 요청 창: [네트워크 설정] / [오프라인으로 저장]
+            UiUtil.showNetworkDialog(this, () -> saveCycleOffline(request));
             return;
         }
         api.setCycle(vehicleId, item.vehicleItemId, request).enqueue(new Callback<Void>() {
@@ -323,8 +342,21 @@ public class ItemDetailActivity extends AppCompatActivity {
 
             @Override
             public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
-                Toast.makeText(ItemDetailActivity.this, ApiError.connectionFailed(), Toast.LENGTH_LONG).show();
+                UiUtil.showServerDownDialog(ItemDetailActivity.this, () -> saveCycleOffline(request));
             }
+        });
+    }
+
+    private void saveCycleOffline(CycleRequest request) {
+        final int itemId = item.vehicleItemId;
+        final String name = item.name;
+        OfflineRepo.async(() -> {
+            OfflineRepo.queueCycle(this, vehicleId, itemId, name, request);
+            return null;
+        }, x -> {
+            Toast.makeText(this, OfflineRepo.SAVED_OFFLINE, Toast.LENGTH_LONG).show();
+            setResult(RESULT_OK);
+            refreshItemLocal();
         });
     }
 
@@ -361,7 +393,7 @@ public class ItemDetailActivity extends AppCompatActivity {
 
     private void sendInspection(InspectionRequest request) {
         if (!NetworkUtil.isOnline(this)) {
-            UiUtil.showNetworkDialog(this, null);
+            UiUtil.showNetworkDialog(this, () -> saveInspectionOffline(request));
             return;
         }
         api.addInspection(vehicleId, item.vehicleItemId, request).enqueue(new Callback<InspectionResponse>() {
@@ -379,6 +411,59 @@ public class ItemDetailActivity extends AppCompatActivity {
 
             @Override
             public void onFailure(@NonNull Call<InspectionResponse> call, @NonNull Throwable t) {
+                UiUtil.showServerDownDialog(ItemDetailActivity.this, () -> saveInspectionOffline(request));
+            }
+        });
+    }
+
+    private void saveInspectionOffline(InspectionRequest request) {
+        final int itemId = item.vehicleItemId;
+        final String name = item.name;
+        OfflineRepo.async(() -> {
+            OfflineRepo.queueInspection(this, vehicleId, itemId, name, request);
+            return null;
+        }, x -> {
+            Toast.makeText(this, OfflineRepo.SAVED_OFFLINE, Toast.LENGTH_LONG).show();
+            setResult(RESULT_OK);
+            refreshItemLocal();
+            inspectionText.setText("보내기 대기: " + Format.date(request.date) + " · " + request.result
+                    + (request.memo != null ? " · " + request.memo : ""));
+        });
+    }
+
+    // =====================================================================
+    // 관리 안 함 (이 차량에 해당하지 않는 소모품 숨기기)
+    // =====================================================================
+
+    private void confirmHide() {
+        if (!NetworkUtil.isOnline(this)) {
+            UiUtil.showNetworkDialog(this, null);   // 서버의 설정을 바꾸므로 인터넷이 필요하다
+            return;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("'" + item.name + "' 관리 안 함")
+                .setMessage("홈 화면 목록과 교체 알림에서 빠져요.\n"
+                        + "교체·점검 기록은 지워지지 않고, 홈 화면의 \"관리 안 함 소모품\"에서 언제든 다시 관리할 수 있어요.")
+                .setPositiveButton("관리 안 함", (d, w) -> hide())
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private void hide() {
+        api.setItemActive(vehicleId, item.vehicleItemId, new ItemActiveRequest(false)).enqueue(new Callback<Void>() {
+            @Override
+            public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
+                if (!response.isSuccessful()) {
+                    Toast.makeText(ItemDetailActivity.this, ApiError.message(response), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Toast.makeText(ItemDetailActivity.this, "'" + item.name + "'을(를) 관리하지 않아요.", Toast.LENGTH_SHORT).show();
+                setResult(RESULT_OK);   // 홈 화면이 다시 불러온다
+                finish();
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
                 Toast.makeText(ItemDetailActivity.this, ApiError.connectionFailed(), Toast.LENGTH_LONG).show();
             }
         });

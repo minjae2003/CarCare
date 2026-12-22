@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.carcare.app.MainActivity;
 import com.carcare.app.R;
 import com.carcare.app.data.TokenStore;
 import com.carcare.app.net.ApiClient;
@@ -102,8 +101,9 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
+    /** 로그인 성공 → 차량 선택 화면 (차량을 고르면 홈 화면으로) */
     private void goToMain() {
-        Intent intent = new Intent(this, MainActivity.class);
+        Intent intent = new Intent(this, VehicleSelectActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();

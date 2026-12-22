@@ -9,8 +9,18 @@
         app:showAsAction="never" />
 
     <item
-        android:id="@+id/action_add_vehicle"
-        android:title="차량 추가"
+        android:id="@+id/action_stats"
+        android:title="정비 비용 통계"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_notifications"
+        android:title="알림"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_manage_vehicles"
+        android:title="차량 관리"
         app:showAsAction="never" />
 
     <item

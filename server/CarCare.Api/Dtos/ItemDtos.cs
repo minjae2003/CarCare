@@ -29,7 +29,17 @@ public record VehicleStatusResponse(
     int? MonthlyAvgKm,
     int ReplaceCount,     // 교체 필요 개수
     int WarningCount,     // 주의 개수
-    List<ItemStatusResponse> Items);
+    List<ItemStatusResponse> Items,
+    List<HiddenItemResponse> HiddenItems);   // "관리 안 함"으로 숨긴 소모품 (다시 관리할 때 고른다)
+
+/// <summary>"관리 안 함"으로 숨긴 소모품</summary>
+public record HiddenItemResponse(
+    int VehicleItemId,
+    int ConsumableId,
+    string Name);
+
+/// <summary>소모품 관리 여부. false면 "관리 안 함" (상태 목록·알림에서 빠진다)</summary>
+public record ItemActiveRequest(bool IsActive);
 
 /// <summary>
 /// 교체 주기 직접 설정. 보낸 값만 바뀌고 null로 보낸 값은 그대로 둔다.

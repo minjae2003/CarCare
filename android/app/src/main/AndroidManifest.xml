@@ -35,5 +35,13 @@
         <activity android:name=".ui.MaintenanceListActivity" android:exported="false" />
         <activity android:name=".ui.MaintenanceEditActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity android:name=".ui.NotificationActivity" android:exported="false" />
+
+        <activity android:name=".ui.StatsActivity" android:exported="false" />
+
+        <activity android:name=".ui.VehicleManageActivity" android:exported="false" />
+
+        <activity android:name=".ui.VehicleSelectActivity" android:exported="false" />
     </application>
 </manifest>

@@ -27,7 +27,8 @@ public class VehiclesController : ApiControllerBase
             .OrderBy(v => v.VehicleId)
             .Select(v => new VehicleResponse(
                 v.VehicleId, v.Nickname, v.Model, v.Year, v.FuelType,
-                v.CurrentMileage, v.MonthlyAvgKm, v.Vehicleitems.Count))
+                v.CurrentMileage, v.MonthlyAvgKm,
+                v.Vehicleitems.Count(i => i.IsActive && i.Consumable.IsActive == true)))
             .ToListAsync();
 
         return vehicles;
@@ -169,7 +170,16 @@ public class VehiclesController : ApiControllerBase
         if (last is not null)
         {
             var days = Math.Max((recordedAt - last.RecordedAt).TotalDays, 1.0);
-            unusual = (request.Mileage - last.Mileage) / days > UnusualKmPerDay;
+            var perDay = (request.Mileage - last.Mileage) / days;
+            unusual = perDay > UnusualKmPerDay;
+
+            // 확인 없이 크게 늘어난 값은 저장하지 않고 먼저 물어본다 (0을 하나 더 쓰는 실수 방지)
+            if (unusual && !request.ConfirmUnusual)
+            {
+                return Conflict(new UnusualMileageResponse(
+                    $"직전 기록({last.Mileage:N0} km)보다 하루 {perDay:N0} km씩 늘어난 값이에요. 입력한 값이 맞나요?",
+                    last.Mileage, last.RecordedAt, (int)Math.Round(perDay)));
+            }
         }
 
         _db.Mileagelogs.Add(new Mileagelog
@@ -189,6 +199,49 @@ public class VehiclesController : ApiControllerBase
         await _db.SaveChangesAsync();
 
         return new MileageResultResponse(vehicle.CurrentMileage, vehicle.MonthlyAvgKm, unusual);
+    }
+
+    /// <summary>
+    /// 마지막 주행거리 입력 취소 (잘못 입력했을 때).
+    /// 가장 최근 기록 1건만 지울 수 있고, 현재 주행거리는 남은 기록 중 가장 큰 값으로 돌아간다.
+    /// 차량 등록 때 만든 첫 기록은 지울 수 없다.
+    /// </summary>
+    [HttpDelete("{id:int}/mileage/last")]
+    public async Task<ActionResult<MileageUndoResponse>> UndoLastMileage(int id)
+    {
+        var vehicle = await FindMyVehicleAsync(id, includeItems: false);
+        if (vehicle is null) return NotFound(Error("차량을 찾을 수 없습니다."));
+
+        var logs = await _db.Mileagelogs
+            .Where(m => m.VehicleId == id)
+            .OrderByDescending(m => m.RecordedAt).ThenByDescending(m => m.MileageLogId)
+            .Take(2)
+            .ToListAsync();
+        if (logs.Count < 2)
+            return BadRequest(Error("차량을 등록할 때 입력한 첫 주행거리는 지울 수 없어요."));
+
+        var target = logs[0];
+        var restMax = await _db.Mileagelogs
+            .Where(m => m.VehicleId == id && m.MileageLogId != target.MileageLogId)
+            .MaxAsync(m => m.Mileage);
+
+        // 지운 값보다 큰 주행거리로 저장한 정비 기록이 있으면 정비 기록을 먼저 고쳐야 한다
+        var maintenanceMax = await _db.Maintenancelogs
+            .Where(l => l.VehicleId == id)
+            .Select(l => (int?)l.Mileage)
+            .MaxAsync();
+        if (maintenanceMax is not null && maintenanceMax > restMax)
+            return BadRequest(Error($"{maintenanceMax:N0} km로 저장한 정비 기록이 있어요. 정비 기록의 주행거리를 먼저 고쳐 주세요."));
+
+        _db.Mileagelogs.Remove(target);
+        vehicle.CurrentMileage = restMax;
+        vehicle.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        vehicle.MonthlyAvgKm = await CalculateMonthlyAvgAsync(id);
+        await _db.SaveChangesAsync();
+
+        return new MileageUndoResponse(target.Mileage, vehicle.CurrentMileage, vehicle.MonthlyAvgKm);
     }
 
     /// <summary>주행거리 입력 기록 (최근 순)</summary>
@@ -248,7 +301,7 @@ public class VehiclesController : ApiControllerBase
 
     private static VehicleResponse ToResponse(Vehicle v) => new(
         v.VehicleId, v.Nickname, v.Model, v.Year, v.FuelType,
-        v.CurrentMileage, v.MonthlyAvgKm, v.Vehicleitems.Count);
+        v.CurrentMileage, v.MonthlyAvgKm, v.Vehicleitems.Count(i => i.IsActive));
 
     private static VehicleDetailResponse ToDetail(Vehicle v) => new(
         ToResponse(v),

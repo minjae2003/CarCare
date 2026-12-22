@@ -151,6 +151,23 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" />
+
+            <!-- 이 차량에 해당하지 않는 소모품 숨기기 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/hideButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="이 소모품 관리 안 함"
+                android:textColor="#C62828" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="내 차에 해당하지 않는 소모품을 목록과 알림에서 뺄 수 있어요."
+                android:textSize="12sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </LinearLayout>

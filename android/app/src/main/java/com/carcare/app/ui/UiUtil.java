@@ -50,4 +50,17 @@ public final class UiUtil {
         }
         builder.show();
     }
+
+    /**
+     * 인터넷은 되는데 서버에 연결하지 못했을 때 (서버가 꺼져 있음 등).
+     * 오프라인으로 저장해 두면 SyncWorker가 서버에 연결될 때까지 다시 시도한다.
+     */
+    public static void showServerDownDialog(Activity activity, Runnable offlineSave) {
+        new MaterialAlertDialogBuilder(activity)
+                .setTitle("서버에 연결할 수 없음")
+                .setMessage("지금은 서버에 연결할 수 없어요. 오프라인으로 저장해 두면 서버에 연결될 때 자동으로 보내요.")
+                .setPositiveButton("오프라인으로 저장", (d, w) -> offlineSave.run())
+                .setNegativeButton("취소", null)
+                .show();
+    }
 }

@@ -52,7 +52,13 @@ public record MileageRequest(
     int Mileage,
 
     /// <summary>입력 시각. 비우면 서버 시각. 오프라인에서 입력한 기록은 앱이 입력 시각을 보낸다.</summary>
-    DateTime? RecordedAt);
+    DateTime? RecordedAt,
+
+    /// <summary>
+    /// 하루 1,000km 넘게 늘어난 값을 "맞다"고 확인했는지.
+    /// false인데 크게 늘었으면 저장하지 않고 409(UnusualMileageResponse)로 돌려준다.
+    /// </summary>
+    bool ConfirmUnusual = false);
 
 // ---------- 응답 ----------
 
@@ -84,6 +90,19 @@ public record MileageLogResponse(
     int MileageLogId,
     int Mileage,
     DateTime RecordedAt);
+
+/// <summary>저장 전 확인이 필요한 큰 증가 (409). 앱은 "정말 맞나요?" 창을 띄운다.</summary>
+public record UnusualMileageResponse(
+    string Message,
+    int LastMileage,
+    DateTime LastRecordedAt,
+    int KmPerDay);
+
+/// <summary>마지막 주행거리 입력 취소 결과</summary>
+public record MileageUndoResponse(
+    int DeletedMileage,
+    int CurrentMileage,
+    int? MonthlyAvgKm);
 
 public record MileageResultResponse(
     int CurrentMileage,

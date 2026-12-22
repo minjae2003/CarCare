@@ -93,6 +93,7 @@ CREATE TABLE VehicleItem (
     CycleMonths       INT          NULL,
     LastReplacedKm    INT          NULL,
     LastReplacedDate  DATE         NULL,
+    IsActive          TINYINT(1)   NOT NULL DEFAULT 1,      -- 0이면 사용자가 "관리 안 함"으로 숨김
     ClientId          CHAR(36)     NOT NULL DEFAULT (UUID()),
     UpdatedAt         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (VehicleItemId),
@@ -266,6 +267,7 @@ FROM (
             FROM VehicleItem vi
             JOIN Vehicle    v ON v.VehicleId = vi.VehicleId
             JOIN Consumable c ON c.ConsumableId = vi.ConsumableId
+            WHERE vi.IsActive = 1 AND c.IsActive = 1
         ) b
     ) r
 ) l;
@@ -274,8 +276,7 @@ FROM (
    거리·기간이 범위로 주어진 항목은 짧은 쪽 값을 기본값으로 넣었다. */
 INSERT INTO Consumable (Name, ManageType, DefaultKm, DefaultMonths, FuelTypes, ReplaceRule) VALUES
  ('엔진오일 + 오일필터',        '주기',   5000,   12, '가솔린,디젤,LPG',      '5,000~8,000km 또는 1년 중 먼저 도달'),
- ('미션오일',                   '주기',  60000, NULL, '가솔린,디젤,LPG',      '60,000~80,000km'),
- ('미션오일(4단 자동·CVT·DCT)', '주기',  50000, NULL, '가솔린,디젤,LPG',      '약 50,000km'),
+ ('미션오일',                   '주기',  50000, NULL, '가솔린,디젤,LPG',      '50,000~80,000km (4단 자동·CVT·DCT는 약 50,000km, 6단 이상 자동은 60,000~80,000km)'),
  ('점화플러그 + 점화코일',      '주기',  80000, NULL, '가솔린,LPG',           '80,000km'),
  ('연료 필터',                  '주기', 100000, NULL, '가솔린,디젤,LPG',      '100,000km'),
  ('타이밍 벨트',                '주기',  80000,   60, '가솔린,디젤,LPG',      '80,000~120,000km 또는 5~7년'),

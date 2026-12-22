@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 오른쪽 위 ⋮ 메뉴 -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_maintenance"
+        android:title="정비 기록"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_add_vehicle"
+        android:title="차량 추가"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_logout"
+        android:title="로그아웃"
+        app:showAsAction="never" />
+</menu>
